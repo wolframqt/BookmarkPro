@@ -1,0 +1,3033 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+        <title>Bookmark+</title>
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+        <link
+            href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@300;400;500;600;700&display=swap"
+            rel="stylesheet"
+        />
+        <!-- Firebase Compat SDK -->
+        <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+        <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+        <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+        <style>
+            * {
+                box-sizing: border-box;
+                margin: 0;
+                padding: 0;
+            }
+            body {
+                font-family: "Fira Code", monospace;
+                padding: 20px 100px;
+                background: #0d1117;
+                color: #c9d1d9;
+                min-height: 100vh;
+            }
+            h1 {
+                margin-bottom: 16px;
+                font-size: 18px;
+                color: #e6edf3;
+            }
+
+            /* ===================== TOP BAR ===================== */
+            .top-bar {
+                display: flex;
+                gap: 8px;
+                margin-bottom: 16px;
+                align-items: center;
+                flex-wrap: wrap;
+            }
+            .top-bar input[type="text"] {
+                font-family: "Fira Code", monospace;
+                font-size: 14px;
+                padding: 5px 8px;
+                border: 1px solid #30363d;
+                background: #161b22;
+                color: #c9d1d9;
+                width: 180px;
+                outline: none;
+                border-radius: 6px;
+            }
+            .top-bar input[type="text"]:focus {
+                border-color: #58a6ff;
+            }
+
+            /* Color picker */
+            .color-picker-row {
+                display: flex;
+                gap: 5px;
+                align-items: center;
+            }
+            .color-swatch {
+                width: 18px;
+                height: 18px;
+                border-radius: 50%;
+                border: 2px solid transparent;
+                cursor: pointer;
+                transition:
+                    transform 0.15s,
+                    border-color 0.15s;
+                flex-shrink: 0;
+            }
+            .color-swatch:hover {
+                transform: scale(1.2);
+            }
+            .color-swatch.selected {
+                border-color: #e6edf3;
+                transform: scale(1.15);
+            }
+            .color-swatch.none-swatch {
+                background: #21262d;
+                border: 2px dashed #484f58;
+                position: relative;
+            }
+            .color-swatch.none-swatch::after {
+                content: "✕";
+                position: absolute;
+                inset: 0;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                font-size: 9px;
+                color: #484f58;
+            }
+
+            /* ===================== BUTTONS ===================== */
+            button {
+                font-family: "Fira Code", monospace;
+                font-size: 14px;
+                padding: 5px 10px;
+                border: 1px solid #30363d;
+                background: #21262d;
+                color: #c9d1d9;
+                cursor: pointer;
+                transition:
+                    background 0.15s,
+                    border-color 0.15s,
+                    color 0.15s;
+                border-radius: 6px;
+            }
+            button:hover {
+                background: #30363d;
+                border-color: #58a6ff;
+                color: #e6edf3;
+            }
+
+            /* ===================== AUTH OVERLAY ===================== */
+            #authOverlay {
+                display: none;
+                position: fixed;
+                inset: 0;
+                background: #0d1117;
+                z-index: 3000;
+                align-items: center;
+                justify-content: center;
+            }
+            #authOverlay.show {
+                display: flex;
+            }
+            #authBox {
+                background: #161b22;
+                border: 1px solid #30363d;
+                border-radius: 10px;
+                padding: 28px 32px;
+                text-align: center;
+                max-width: 360px;
+                width: 90%;
+            }
+            #authBox h2 {
+                font-size: 18px;
+                color: #e6edf3;
+                margin-bottom: 8px;
+            }
+            #authBox p {
+                font-size: 12px;
+                color: #8b949e;
+                margin-bottom: 20px;
+                line-height: 1.5;
+            }
+            #authLoginBtn {
+                width: 100%;
+                border-color: #58a6ff;
+                color: #58a6ff;
+                padding: 8px 12px;
+            }
+            #authLoginBtn:hover {
+                background: #1c2a3a;
+            }
+            #authError {
+                margin-top: 12px;
+                font-size: 11px;
+                color: #f85149;
+                display: none;
+            }
+
+            /* ===================== STATUS BAR ===================== */
+            .status-bar {
+                font-size: 12px;
+                color: #8b949e;
+                margin-bottom: 12px;
+                height: 18px;
+            }
+            .status-bar.saving {
+                color: #d29922;
+            }
+            .status-bar.saved {
+                color: #3fb950;
+            }
+            .status-bar.error {
+                color: #f85149;
+            }
+
+            /* ===================== MASONRY LAYOUT ===================== */
+            .masonry-wrapper {
+                display: grid;
+                grid-template-columns: repeat(5, minmax(0, 1fr));
+                gap: 12px;
+                align-items: start;
+            }
+            .masonry-col {
+                display: flex;
+                flex-direction: column;
+                gap: 12px;
+                min-height: 200px;
+                min-width: 0;
+                overflow: hidden;
+            }
+            /* Drop zone antar kategori dalam kolom */
+            .col-drop-zone {
+                height: 8px;
+                border-radius: 6px;
+                border: 2px dashed transparent;
+                transition: all 0.15s;
+                flex-shrink: 0;
+            }
+            .col-drop-zone.active {
+                height: 40px;
+                border-color: #58a6ff;
+                background: #1c2a3a;
+            }
+            /* Drop zone kosong di bawah kolom */
+            .col-empty-drop {
+                flex: 1;
+                min-height: 80px;
+                border-radius: 8px;
+                border: 2px dashed transparent;
+                transition: all 0.15s;
+            }
+            .col-empty-drop.active {
+                border-color: #58a6ff;
+                background: #1c2a3a;
+            }
+
+            /* ===================== CATEGORY CARD ===================== */
+            .cat-col {
+                background: #161b22;
+                border: 1px solid #30363d;
+                border-radius: 10px;
+                overflow: hidden;
+                transition:
+                    opacity 0.15s,
+                    box-shadow 0.15s;
+                cursor: default;
+            }
+            .cat-col.cat-dragging {
+                opacity: 0.35;
+                border-style: dashed;
+            }
+            .cat-col.has-color {
+                border-top-width: 3px;
+            }
+            .cat-col.collapsed {
+            }
+
+            /* ===================== CATEGORY HEADER ===================== */
+            .cat-header {
+                display: flex;
+                align-items: center;
+                padding: 8px 10px;
+                background: #1c2128;
+                border-bottom: 1px solid #30363d;
+                gap: 6px;
+                cursor: grab;
+                user-select: none;
+                position: relative;
+            }
+            .cat-col.collapsed .cat-header {
+                border-bottom: none;
+            }
+            .cat-header:active {
+                cursor: grabbing;
+            }
+
+            .collapse-indicator {
+                font-size: 10px;
+                color: #484f58;
+                flex-shrink: 0;
+                transition: transform 0.2s;
+                pointer-events: none;
+            }
+            .cat-col.collapsed .collapse-indicator {
+                transform: rotate(-90deg);
+            }
+
+            .cat-header .cat-name {
+                font-weight: 600;
+                font-size: 13px;
+                flex: 1;
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
+                min-width: 0;
+                color: #79c0ff;
+            }
+            .cat-header .cat-name-input {
+                font-family: "Fira Code", monospace;
+                font-size: 13px;
+                font-weight: 600;
+                border: 1px solid #58a6ff;
+                background: #0d1117;
+                color: #79c0ff;
+                padding: 1px 4px;
+                flex: 1;
+                min-width: 0;
+                width: 0;
+                display: none;
+                outline: none;
+                border-radius: 6px;
+            }
+
+            .cat-badge {
+                font-size: 10px;
+                font-weight: 400;
+                background: #21262d;
+                color: #8b949e;
+                border: 1px solid #30363d;
+                border-radius: 10px;
+                padding: 1px 7px;
+                flex-shrink: 0;
+                min-width: 22px;
+                text-align: center;
+                transition:
+                    background 0.15s,
+                    color 0.15s;
+            }
+            .cat-badge.has-items {
+                background: #1c2a3a;
+                color: #58a6ff;
+                border-color: #1f3a5a;
+            }
+            .cat-badge.search-active {
+                background: #2a1f3a;
+                color: #bc8cff;
+                border-color: #3a2a5a;
+            }
+
+            .cat-header .cat-actions {
+                display: flex;
+                gap: 3px;
+                flex-shrink: 0;
+            }
+            .cat-header .cat-actions button {
+                font-size: 11px;
+                padding: 1px 5px;
+                background: #21262d;
+                border-color: #30363d;
+            }
+            .cat-header .add-bm-toggle {
+                font-size: 13px;
+                padding: 1px 6px;
+                background: #21262d;
+                border-color: #30363d;
+                line-height: 1.4;
+            }
+            .cat-header .add-bm-toggle:hover,
+            .cat-header .add-bm-toggle.active {
+                background: #1a3a2a;
+                border-color: #3fb950;
+                color: #3fb950;
+            }
+            .cat-header .del-btn:hover {
+                background: #3d1a1a;
+                border-color: #f85149;
+                color: #f85149;
+            }
+            .cat-header .color-btn:hover,
+            .cat-header .color-btn.active {
+                background: #2a1f3a;
+                border-color: #bc8cff;
+                color: #bc8cff;
+            }
+
+            /* Color popup */
+            .color-popup {
+                display: none;
+                position: absolute;
+                top: calc(100% + 4px);
+                right: 0;
+                background: #1c2128;
+                border: 1px solid #30363d;
+                border-radius: 8px;
+                padding: 8px;
+                z-index: 200;
+                gap: 5px;
+                flex-wrap: wrap;
+                width: 148px;
+                box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+            }
+            .color-popup.open {
+                display: flex;
+            }
+
+            /* Collapsible body */
+            .cat-body {
+                overflow: hidden;
+                transition:
+                    max-height 0.25s ease,
+                    opacity 0.2s ease;
+                max-height: 2000px;
+                opacity: 1;
+            }
+            .cat-col.collapsed .cat-body {
+                max-height: 0;
+                opacity: 0;
+            }
+
+            /* ===================== ADD BOOKMARK FORM ===================== */
+            .add-bm-form {
+                display: flex;
+                flex-direction: column;
+                gap: 4px;
+                overflow: hidden;
+                max-height: 0;
+                padding: 0 8px;
+                border-bottom: 1px solid transparent;
+                transition:
+                    max-height 0.2s ease,
+                    padding 0.2s ease,
+                    border-color 0.2s ease;
+            }
+            .add-bm-form.open {
+                max-height: 120px;
+                padding: 8px;
+                border-bottom-color: #21262d;
+            }
+            .add-bm-form input {
+                font-family: "Fira Code", monospace;
+                font-size: 12px;
+                padding: 3px 6px;
+                border: 1px solid #30363d;
+                background: #0d1117;
+                color: #c9d1d9;
+                width: 100%;
+                min-width: 0;
+                outline: none;
+                border-radius: 6px;
+            }
+            .add-bm-form input:focus {
+                border-color: #58a6ff;
+            }
+            .add-bm-form button {
+                font-size: 12px;
+                padding: 3px 6px;
+                width: 100%;
+                background: #21262d;
+                border-color: #30363d;
+            }
+            .add-bm-form button:hover {
+                background: #1a3a2a;
+                border-color: #3fb950;
+                color: #3fb950;
+            }
+
+            /* ===================== BOOKMARK LIST ===================== */
+            .bm-list {
+                list-style: none;
+                padding: 4px;
+                min-height: 4px;
+            }
+            .bm-item {
+                display: flex;
+                align-items: stretch;
+                gap: 5px;
+                padding: 3px 6px;
+                border: 1px solid #21262d;
+                margin-bottom: 2px;
+                background: #0d1117;
+                cursor: grab;
+                font-size: 12px;
+                min-width: 0;
+                transition:
+                    opacity 0.15s,
+                    border-color 0.15s;
+                border-radius: 6px;
+            }
+            .bm-item:hover {
+                border-color: #30363d;
+                background: #161b22;
+            }
+            .bm-item:active {
+                cursor: grabbing;
+            }
+            .bm-item.bm-dragging {
+                opacity: 0.3;
+                border-style: dashed;
+            }
+            .bm-item.bm-drag-above {
+                border-top: 2px solid #58a6ff;
+            }
+            .bm-item.bm-drag-below {
+                border-bottom: 2px solid #58a6ff;
+            }
+            .bm-item.search-hidden {
+                display: none;
+            }
+            .bm-item.search-match {
+                border-color: #1f3a5a;
+                background: #0d1a2a;
+            }
+            .bm-item .bm-name mark,
+            .bm-item .bm-url mark {
+                background: #2a3f1a;
+                color: #7ee787;
+                border-radius: 2px;
+                padding: 0 1px;
+            }
+
+            .bm-item .handle {
+                color: #484f58;
+                user-select: none;
+                font-size: 14px;
+                flex-shrink: 0;
+            }
+            .bm-item:hover .handle {
+                color: #8b949e;
+            }
+
+            .bm-favicon {
+                width: 14px;
+                height: 14px;
+                flex-shrink: 0;
+                border-radius: 2px;
+                object-fit: contain;
+                opacity: 0.85;
+            }
+            .bm-favicon.hidden {
+                display: none;
+            }
+            .bm-favicon-placeholder {
+                width: 14px;
+                height: 14px;
+                flex-shrink: 0;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                font-size: 10px;
+                color: #484f58;
+            }
+
+            .bm-item .bm-info {
+                flex: 1;
+                overflow: hidden;
+                min-width: 0;
+            }
+            .bm-item .bm-name {
+                font-weight: 500;
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
+                color: #e6edf3;
+                font-size: 13px;
+            }
+            .bm-item .bm-url {
+                color: #a4cfff;
+                text-decoration: none;
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
+                display: block;
+                font-size: 11px;
+            }
+            .bm-item .bm-url:hover {
+                text-decoration: underline;
+                color: #79c0ff;
+            }
+            .bm-item .bm-actions {
+                display: flex;
+                flex-direction: row;
+                align-items: stretch;
+                gap: 3px;
+                flex-shrink: 0;
+                margin: -3px -6px -3px 0;
+                padding: 3px 6px 3px 3px;
+            }
+            .bm-item .bm-actions button {
+                font-size: 11px;
+                padding: 0 8px;
+                align-self: stretch;
+                background: #21262d;
+                border-color: #30363d;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+            }
+
+            .bm-copy-btn:hover {
+                background: #1c2a3a !important;
+                border-color: #58a6ff !important;
+                color: #58a6ff !important;
+            }
+
+            /* Edit mode */
+            .bm-item .edit-mode {
+                display: none;
+                flex-direction: column;
+                gap: 3px;
+                flex: 1;
+                min-width: 0;
+            }
+            .bm-item.editing .bm-info,
+            .bm-item.editing .bm-actions,
+            .bm-item.editing .bm-favicon,
+            .bm-item.editing .bm-favicon-placeholder {
+                display: none;
+            }
+            .bm-item.editing .edit-mode {
+                display: flex;
+            }
+            .bm-item .edit-mode input {
+                font-family: "Fira Code", monospace;
+                font-size: 11px;
+                padding: 2px 4px;
+                border: 1px solid #30363d;
+                background: #0d1117;
+                color: #c9d1d9;
+                width: 100%;
+                min-width: 0;
+                outline: none;
+                border-radius: 6px;
+            }
+            .bm-item .edit-mode input:focus {
+                border-color: #58a6ff;
+            }
+            .bm-item .edit-mode .edit-btns {
+                display: flex;
+                gap: 3px;
+            }
+            .bm-item .edit-mode .edit-btns button {
+                font-size: 11px;
+                padding: 2px 5px;
+                flex: 1;
+            }
+            .bm-item .edit-mode .save-edit-btn:hover {
+                background: #1a3a2a;
+                border-color: #3fb950;
+                color: #3fb950;
+            }
+            .bm-item .edit-mode .delete-edit-btn {
+                border-color: #f85149;
+                color: #f85149;
+            }
+            .bm-item .edit-mode .delete-edit-btn:hover {
+                background: #3d1a1a;
+            }
+
+            .bm-drop-end {
+                height: 4px;
+                margin: 0 4px;
+                border: 2px dashed transparent;
+                transition:
+                    border-color 0.1s,
+                    background 0.1s,
+                    height 0.1s;
+                border-radius: 6px;
+            }
+
+            .bm-drop-end.active {
+                height: 20px;
+                border-color: #58a6ff;
+                background: #1c2a3a;
+            }
+
+            .bm-empty {
+                color: #484f58;
+                font-size: 11px;
+                padding: 10px 8px;
+                font-style: italic;
+            }
+
+            /* ===================== TOAST ===================== */
+            #toast {
+                position: fixed;
+                bottom: 24px;
+                right: 24px;
+                background: #21262d;
+                color: #e6edf3;
+                border: 1px solid #30363d;
+                padding: 10px 18px;
+                font-family: "Fira Code", monospace;
+                font-size: 13px;
+                opacity: 0;
+                transition: opacity 0.3s;
+                pointer-events: none;
+                z-index: 999;
+                border-radius: 8px;
+                display: flex;
+                align-items: center;
+                gap: 12px;
+                min-width: 200px;
+                overflow: hidden;
+            }
+            #toast.show {
+                opacity: 1;
+                pointer-events: auto;
+            }
+            #toastMsg {
+                flex: 1;
+            }
+            #toastUndo {
+                font-size: 12px;
+                padding: 4px 12px;
+                background: #1a3a2a;
+                border: 1px solid #3fb950;
+                color: #3fb950;
+                border-radius: 5px;
+                cursor: pointer;
+                display: none;
+                font-family: "Fira Code", monospace;
+                font-weight: 600;
+                letter-spacing: 0.03em;
+                transition: background 0.15s;
+            }
+            #toastUndo:hover {
+                background: #1f4a32;
+            }
+            #toastProgress {
+                position: absolute;
+                bottom: 0;
+                left: 0;
+                height: 3px;
+                background: #58a6ff;
+                border-radius: 0 0 8px 8px;
+                width: 100%;
+                transform-origin: left;
+                display: none;
+            }
+
+            /* ===================== CONFIRM DIALOG ===================== */
+            #confirmOverlay {
+                display: none;
+                position: fixed;
+                inset: 0;
+                background: rgba(0, 0, 0, 0.6);
+                z-index: 1000;
+                align-items: center;
+                justify-content: center;
+            }
+            #confirmOverlay.show {
+                display: flex;
+            }
+            #confirmBox {
+                background: #161b22;
+                border: 1px solid #30363d;
+                border-radius: 10px;
+                padding: 24px 28px;
+                font-family: "Fira Code", monospace;
+                color: #c9d1d9;
+                min-width: 280px;
+                max-width: 400px;
+            }
+            #confirmMsg {
+                margin-bottom: 20px;
+                font-size: 13px;
+                line-height: 1.6;
+            }
+            #confirmBtns {
+                display: flex;
+                gap: 8px;
+                justify-content: flex-end;
+            }
+            #confirmOk {
+                border-color: #f85149;
+                color: #f85149;
+            }
+            #confirmOk:hover {
+                background: #3d1a1a;
+            }
+
+            /* ===================== QUICK LAUNCH — ENHANCED ===================== */
+            #qlOverlay {
+                display: none;
+                position: fixed;
+                inset: 0;
+                background: rgba(0, 0, 0, 0.7);
+                z-index: 2000;
+                align-items: flex-start;
+                justify-content: center;
+                padding-top: 15vh;
+            }
+            #qlOverlay.show {
+                display: flex;
+            }
+            #qlBox {
+                background: #161b22;
+                border: 1px solid #30363d;
+                border-radius: 12px;
+                width: 560px;
+                max-width: 90vw;
+                box-shadow: 0 16px 48px rgba(0, 0, 0, 0.6);
+                overflow: hidden;
+            }
+            #qlInputWrap {
+                display: flex;
+                align-items: center;
+                padding: 12px 16px;
+                gap: 10px;
+                border-bottom: 1px solid #30363d;
+            }
+            #qlInputWrap .ql-icon {
+                font-size: 16px;
+                color: #58a6ff;
+                flex-shrink: 0;
+            }
+            #qlInput {
+                font-family: "Fira Code", monospace;
+                font-size: 15px;
+                background: none;
+                border: none;
+                outline: none;
+                color: #e6edf3;
+                flex: 1;
+            }
+            #qlInput::placeholder {
+                color: #484f58;
+            }
+            #qlShortcut {
+                font-size: 11px;
+                color: #484f58;
+                background: #21262d;
+                border: 1px solid #30363d;
+                border-radius: 4px;
+                padding: 2px 6px;
+                flex-shrink: 0;
+            }
+            #qlResults {
+                max-height: 420px;
+                overflow-y: auto;
+                padding: 6px;
+            }
+            #qlEmpty {
+                padding: 24px;
+                text-align: center;
+                color: #484f58;
+                font-size: 13px;
+                font-style: italic;
+            }
+            .ql-item {
+                display: flex;
+                align-items: center;
+                gap: 10px;
+                padding: 8px 12px;
+                border-radius: 8px;
+                cursor: pointer;
+                transition: background 0.1s;
+                border: 1px solid transparent;
+            }
+            .ql-item:hover,
+            .ql-item.active {
+                background: #1c2a3a;
+                border-color: #1f3a5a;
+            }
+            .ql-item.active {
+                background: #1c2a3a;
+                border-color: #58a6ff;
+            }
+            .ql-item.editing {
+                background: #161b22;
+                border-color: #58a6ff;
+                cursor: default;
+                flex-wrap: wrap;
+                gap: 6px;
+            }
+            .ql-favicon {
+                width: 16px;
+                height: 16px;
+                flex-shrink: 0;
+                border-radius: 3px;
+                object-fit: contain;
+            }
+            .ql-favicon.hidden {
+                display: none;
+            }
+            .ql-favicon-placeholder {
+                width: 16px;
+                height: 16px;
+                flex-shrink: 0;
+                font-size: 12px;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                color: #484f58;
+            }
+            .ql-info {
+                flex: 1;
+                min-width: 0;
+            }
+            .ql-name {
+                font-size: 13px;
+                font-weight: 500;
+                color: #e6edf3;
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
+            }
+            .ql-name mark {
+                background: #2a3f1a;
+                color: #7ee787;
+                border-radius: 2px;
+                padding: 0 1px;
+            }
+            .ql-meta {
+                font-size: 11px;
+                color: #8b949e;
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
+            }
+            .ql-meta .ql-cat {
+                color: #bc8cff;
+                margin-right: 6px;
+                font-size: 10px;
+                background: #2a1f3a;
+                border: 1px solid #3a2a5a;
+                border-radius: 4px;
+                padding: 0 5px;
+            }
+            .ql-url {
+                color: #58a6ff;
+            }
+            /* QL item actions */
+            .ql-actions {
+                display: flex;
+                gap: 4px;
+                flex-shrink: 0;
+                opacity: 0;
+                transition: opacity 0.15s;
+            }
+            .ql-item:hover .ql-actions,
+            .ql-item.active .ql-actions {
+                opacity: 1;
+            }
+            .ql-actions button {
+                font-size: 11px;
+                padding: 2px 6px;
+                background: #21262d;
+                border: 1px solid #30363d;
+                border-radius: 4px;
+                color: #8b949e;
+                cursor: pointer;
+                font-family: "Fira Code", monospace;
+                line-height: 1.4;
+            }
+            .ql-actions .ql-edit-btn:hover {
+                background: #1c2a3a;
+                border-color: #58a6ff;
+                color: #58a6ff;
+            }
+            .ql-actions .ql-del-btn:hover {
+                background: #3d1a1a;
+                border-color: #f85149;
+                color: #f85149;
+            }
+            /* QL inline edit */
+            .ql-edit-form {
+                display: none;
+                width: 100%;
+                flex-direction: column;
+                gap: 5px;
+            }
+            .ql-item.editing .ql-edit-form {
+                display: flex;
+            }
+            .ql-item.editing .ql-favicon,
+            .ql-item.editing .ql-favicon-placeholder,
+            .ql-item.editing .ql-info,
+            .ql-item.editing .ql-actions {
+                display: none;
+            }
+            .ql-edit-form input {
+                font-family: "Fira Code", monospace;
+                font-size: 12px;
+                padding: 4px 8px;
+                border: 1px solid #30363d;
+                background: #0d1117;
+                color: #c9d1d9;
+                border-radius: 6px;
+                outline: none;
+                width: 100%;
+            }
+            .ql-edit-form input:focus {
+                border-color: #58a6ff;
+            }
+            .ql-edit-form .ql-edit-btns {
+                display: flex;
+                gap: 5px;
+            }
+            .ql-edit-form .ql-edit-btns button {
+                font-family: "Fira Code", monospace;
+                font-size: 12px;
+                padding: 3px 10px;
+                border-radius: 5px;
+                cursor: pointer;
+                flex: 1;
+            }
+            .ql-save-btn {
+                background: #1a3a2a;
+                border: 1px solid #3fb950;
+                color: #3fb950;
+            }
+            .ql-save-btn:hover {
+                background: #1f4a32;
+            }
+            .ql-cancel-btn {
+                background: #21262d;
+                border: 1px solid #30363d;
+                color: #8b949e;
+            }
+            .ql-cancel-btn:hover {
+                background: #30363d;
+                color: #c9d1d9;
+            }
+            /* QL group header */
+            .ql-group-header {
+                padding: 6px 12px 3px;
+                font-size: 10px;
+                color: #484f58;
+                text-transform: uppercase;
+                letter-spacing: 0.08em;
+                border-bottom: 1px solid #21262d;
+                margin-bottom: 2px;
+                user-select: none;
+            }
+            #qlFooter {
+                padding: 8px 16px;
+                border-top: 1px solid #21262d;
+                display: flex;
+                gap: 16px;
+                font-size: 11px;
+                color: #484f58;
+            }
+            #qlFooter span {
+                display: flex;
+                align-items: center;
+                gap: 4px;
+            }
+            #qlFooter kbd {
+                background: #21262d;
+                border: 1px solid #30363d;
+                border-radius: 3px;
+                padding: 1px 5px;
+                font-family: "Fira Code", monospace;
+                font-size: 10px;
+                color: #8b949e;
+            }
+
+            /* ===================== COMPACT MODE ===================== */
+            body.compact-mode .bm-url {
+                display: none !important;
+            }
+            body.compact-mode .bm-item {
+                padding-top: 2px;
+                padding-bottom: 2px;
+            }
+            body.compact-mode .bm-name {
+                font-size: 12px;
+            }
+            #compactToggleBtn.active {
+                border-color: #3fb950;
+                color: #3fb950;
+                background: #1a3a2a;
+            }
+
+            /* bm-name sebagai link — berlaku di semua mode */
+            .bm-item .bm-name {
+                text-decoration: none;
+                color: #e6edf3;
+            }
+            .bm-item .bm-name:hover {
+                color: #79c0ff;
+                text-decoration: underline;
+            }
+
+            /* ===================== MISC ===================== */
+            .no-cat {
+                color: #8b949e;
+                font-style: italic;
+                font-size: 13px;
+                padding: 20px 0;
+                grid-column: 1 / -1;
+            }
+            .no-search-result {
+                display: none;
+                color: #8b949e;
+                font-style: italic;
+                font-size: 13px;
+                padding: 20px 0;
+                grid-column: 1 / -1;
+            }
+            .no-search-result.show {
+                display: block;
+            }
+
+            ::-webkit-scrollbar {
+                width: 6px;
+                height: 6px;
+            }
+            ::-webkit-scrollbar-track {
+                background: #0d1117;
+            }
+            ::-webkit-scrollbar-thumb {
+                background: #30363d;
+                border-radius: 3px;
+            }
+            ::-webkit-scrollbar-thumb:hover {
+                background: #484f58;
+            }
+        </style>
+    </head>
+    <body>
+        <!-- Auth Overlay -->
+        <div id="authOverlay">
+            <div id="authBox">
+                <h2>📌 Bookmark+</h2>
+                <p>
+                    Login dengan akun Google untuk mengakses dan menyimpan
+                    bookmark kamu di Firebase.
+                </p>
+                <button id="authLoginBtn" onclick="signInWithGoogle()">
+                    Sign in with Google
+                </button>
+                <div id="authError"></div>
+            </div>
+        </div>
+
+        <h1>📌 Bookmark+</h1>
+        <div class="status-bar" id="statusBar">Loading...</div>
+
+        <div class="top-bar">
+            <input
+                type="text"
+                id="newCatName"
+                placeholder="New category name..."
+            />
+            <div class="color-picker-row" id="newCatColorPicker"></div>
+            <button onclick="addCategory()">+ Add Category</button>
+            <button
+                id="compactToggleBtn"
+                onclick="toggleCompactMode()"
+                style="border-color: #484f58; color: #8b949e"
+            >
+                ▤ Compact
+            </button>
+            <input
+                type="file"
+                id="importJsonInput"
+                accept=".json"
+                style="display: none"
+            />
+            <button
+                onclick="document.getElementById('importJsonInput').click()"
+                style="border-color: #484f58; color: #8b949e"
+            >
+                ⤒ Import JSON
+            </button>
+            <button
+                onclick="openQL()"
+                style="margin-left: auto; border-color: #58a6ff; color: #58a6ff"
+            >
+                ⚡ Quick Launch
+                <span style="font-size: 11px; opacity: 0.6; margin-left: 4px"
+                    >Ctrl+Space</span
+                >
+            </button>
+            <button
+                id="logoutBtn"
+                onclick="signOutGoogle()"
+                style="border-color: #484f58; color: #8b949e; display: none"
+            >
+                Logout
+            </button>
+        </div>
+
+        <!-- Masonry Grid -->
+        <div class="masonry-wrapper" id="masonryWrapper">
+            <div class="no-cat" id="noCatMsg">
+                No categories yet. Add one above.
+            </div>
+            <div class="no-search-result" id="noSearchResult">
+                No bookmarks found for "<span id="noSearchQuery"></span>".
+            </div>
+        </div>
+
+        <!-- Toast -->
+        <div id="toast">
+            <span id="toastMsg"></span>
+            <button id="toastUndo">Undo</button>
+            <div id="toastProgress"></div>
+        </div>
+
+        <!-- Confirm Dialog -->
+        <div id="confirmOverlay">
+            <div id="confirmBox">
+                <div id="confirmMsg"></div>
+                <div id="confirmBtns">
+                    <button id="confirmCancel">Cancel</button>
+                    <button id="confirmOk">Delete</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Quick Launch -->
+        <div id="qlOverlay">
+            <div id="qlBox">
+                <div id="qlInputWrap">
+                    <span class="ql-icon">⚡</span>
+                    <input
+                        type="text"
+                        id="qlInput"
+                        placeholder="Type to search bookmarks..."
+                        autocomplete="off"
+                    />
+                    <span id="qlShortcut">Esc to close</span>
+                </div>
+                <div id="qlResults"></div>
+                <div id="qlFooter">
+                    <span><kbd>↑↓</kbd> navigate</span>
+                    <span><kbd>Enter</kbd> open</span>
+                    <span><kbd>✎</kbd> edit inline</span>
+                    <span><kbd>Esc</kbd> close</span>
+                </div>
+            </div>
+        </div>
+
+        <script>
+            // =====================
+            // FIREBASE CONFIG
+            // =====================
+            // Ganti nilai di bawah dengan config project Firebase web app kamu
+            const firebaseConfig = {
+                apiKey: "AIzaSyBA4S4F5tzGEd5uzsdQrdQ3uFY5r4y5JS8",
+                authDomain: "bookmarkpro-a3c79.firebaseapp.com",
+                projectId: "bookmarkpro-a3c79",
+                storageBucket: "bookmarkpro-a3c79.firebasestorage.app",
+                messagingSenderId: "51735406598",
+                appId: "1:51735406598:web:44b8995aaf5d897e01fb87",
+            };
+
+            firebase.initializeApp(firebaseConfig);
+            const auth = firebase.auth();
+            const db = firebase.firestore();
+            const googleProvider = new firebase.auth.GoogleAuthProvider();
+            let currentUser = null;
+
+            function genId() {
+                if (crypto && crypto.randomUUID) {
+                    return crypto.randomUUID().slice(0, 9);
+                }
+                return Math.random().toString(36).slice(2, 11);
+            }
+
+            function ensureProtocol(url) {
+                if (!url.startsWith("http://") && !url.startsWith("https://")) {
+                    return "https://" + url;
+                }
+                return url;
+            }
+
+            function getUserDocRef() {
+                return db.collection("bookmarks").doc(currentUser.uid);
+            }
+
+            async function saveToFirestore(payload) {
+                await getUserDocRef().set({
+                    categories: payload.categories,
+                    bookmarks: payload.bookmarks,
+                });
+            }
+
+            async function signInWithGoogle() {
+                const errEl = document.getElementById("authError");
+                errEl.style.display = "none";
+                try {
+                    await auth.signInWithPopup(googleProvider);
+                } catch (err) {
+                    errEl.textContent = err.message || "Login gagal.";
+                    errEl.style.display = "block";
+                }
+            }
+
+            async function signOutGoogle() {
+                await auth.signOut();
+            }
+
+            document
+                .getElementById("importJsonInput")
+                .addEventListener("change", async (e) => {
+                    const file = e.target.files[0];
+                    if (!file || !currentUser) return;
+                    try {
+                        const text = await file.text();
+                        const parsed = JSON.parse(text);
+                        if (
+                            !Array.isArray(parsed.categories) ||
+                            !Array.isArray(parsed.bookmarks)
+                        ) {
+                            showToast("❌ Format JSON tidak valid");
+                            return;
+                        }
+                        setStatus("Importing...", "saving");
+                        data = {
+                            categories: parsed.categories,
+                            bookmarks: parsed.bookmarks,
+                        };
+                        await saveToFirestore(data);
+                        setStatus(
+                            "✅ Import berhasil & tersimpan di Firebase",
+                            "saved",
+                        );
+                        showToast("✅ bookmarks.json imported!");
+                        updateTitle();
+                        renderAll();
+                    } catch (err) {
+                        setStatus("❌ Gagal import JSON", "error");
+                        showToast("❌ Gagal baca file JSON");
+                    } finally {
+                        e.target.value = "";
+                    }
+                });
+
+            let data = { categories: [], bookmarks: [] };
+
+            // drag state — category
+            let dragCatId = null;
+            let dragCatCol = null;
+
+            // drag state — bookmark
+            let dragBmId = null;
+            let dragBmCatId = null;
+
+            // search
+            // let searchQuery = "";
+
+            // quick launch
+            let qlActiveIdx = -1;
+            let qlResults = [];
+
+            // compact mode
+            let compactMode = localStorage.getItem("compactMode") === "true";
+
+            function toggleCompactMode() {
+                compactMode = !compactMode;
+                localStorage.setItem("compactMode", compactMode);
+                applyCompactMode();
+            }
+
+            function applyCompactMode() {
+                document.body.classList.toggle("compact-mode", compactMode);
+                const btn = document.getElementById("compactToggleBtn");
+                if (btn) {
+                    btn.classList.toggle("active", compactMode);
+                    btn.textContent = compactMode ? "▤ Compact ✓" : "▤ Compact";
+                }
+            }
+
+            // =====================
+            // COLOR PALETTE
+            // =====================
+            const COLOR_PALETTE = [
+                { id: "none", hex: null, label: "None" },
+                { id: "blue", hex: "#1f6feb", label: "Blue" },
+                { id: "cyan", hex: "#0e7490", label: "Cyan" },
+                { id: "green", hex: "#238636", label: "Green" },
+                { id: "yellow", hex: "#9e6a03", label: "Yellow" },
+                { id: "orange", hex: "#bd561d", label: "Orange" },
+                { id: "red", hex: "#b91c1c", label: "Red" },
+                { id: "pink", hex: "#9d174d", label: "Pink" },
+                { id: "purple", hex: "#6d28d9", label: "Purple" },
+                { id: "gray", hex: "#4b5563", label: "Gray" },
+            ];
+            let selectedNewCatColor = "none";
+
+            function buildColorPicker(containerId, currentColor, onChange) {
+                const container = document.getElementById(containerId);
+                if (!container) return;
+                container.innerHTML = "";
+                COLOR_PALETTE.forEach((c) => {
+                    const sw = document.createElement("div");
+                    sw.className =
+                        "color-swatch" +
+                        (c.id === "none" ? " none-swatch" : "");
+                    if (c.hex) sw.style.background = c.hex;
+                    sw.title = c.label;
+                    if (c.id === currentColor) sw.classList.add("selected");
+                    sw.addEventListener("click", () => {
+                        container
+                            .querySelectorAll(".color-swatch")
+                            .forEach((s) => s.classList.remove("selected"));
+                        sw.classList.add("selected");
+                        onChange(c.id);
+                    });
+                    container.appendChild(sw);
+                });
+            }
+
+            function buildColorPopup(popupEl, currentColor, onChange) {
+                popupEl.innerHTML = "";
+                COLOR_PALETTE.forEach((c) => {
+                    const sw = document.createElement("div");
+                    sw.className =
+                        "color-swatch" +
+                        (c.id === "none" ? " none-swatch" : "");
+                    if (c.hex) sw.style.background = c.hex;
+                    sw.title = c.label;
+                    if (c.id === currentColor) sw.classList.add("selected");
+                    sw.addEventListener("click", (e) => {
+                        e.stopPropagation();
+                        popupEl
+                            .querySelectorAll(".color-swatch")
+                            .forEach((s) => s.classList.remove("selected"));
+                        sw.classList.add("selected");
+                        onChange(c.id);
+                    });
+                    popupEl.appendChild(sw);
+                });
+            }
+
+            function applyColorToCol(col, colorId) {
+                const palette = COLOR_PALETTE.find((c) => c.id === colorId);
+                if (palette && palette.hex) {
+                    col.style.borderTopColor = palette.hex;
+                    col.classList.add("has-color");
+                    col.querySelector(".cat-header").style.borderBottomColor =
+                        palette.hex + "55";
+                } else {
+                    col.style.borderTopColor = "";
+                    col.classList.remove("has-color");
+                    col.querySelector(".cat-header").style.borderBottomColor =
+                        "";
+                }
+            }
+
+            // =====================
+            // STATUS & TOAST
+            // =====================
+            function setStatus(msg, type = "") {
+                const el = document.getElementById("statusBar");
+                el.textContent = msg;
+                el.className = "status-bar " + type;
+            }
+
+            let toastTimer = null;
+            let undoCallback = null;
+
+            function showToast(msg, undoCb = null, duration = 2500) {
+                const toast = document.getElementById("toast");
+                const toastMsg = document.getElementById("toastMsg");
+                const undoBtn = document.getElementById("toastUndo");
+                const progress = document.getElementById("toastProgress");
+
+                clearTimeout(toastTimer);
+                toastMsg.textContent = msg;
+                undoCallback = undoCb;
+
+                if (undoCb) {
+                    undoBtn.style.display = "block";
+                    progress.style.display = "block";
+                    progress.style.transition = "none";
+                    progress.style.transform = "scaleX(1)";
+                    requestAnimationFrame(() =>
+                        requestAnimationFrame(() => {
+                            progress.style.transition = `transform ${duration}ms linear`;
+                            progress.style.transform = "scaleX(0)";
+                        }),
+                    );
+                } else {
+                    undoBtn.style.display = "none";
+                    progress.style.display = "none";
+                }
+
+                toast.classList.add("show");
+                toastTimer = setTimeout(() => {
+                    toast.classList.remove("show");
+                    undoCallback = null;
+                }, duration);
+            }
+
+            document
+                .getElementById("toastUndo")
+                .addEventListener("click", () => {
+                    if (undoCallback) {
+                        undoCallback();
+                        undoCallback = null;
+                    }
+                    document.getElementById("toast").classList.remove("show");
+                    clearTimeout(toastTimer);
+                    document.getElementById("toastProgress").style.display =
+                        "none";
+                });
+
+            // =====================
+            // CONFIRM DIALOG
+            // =====================
+            function confirmDialog(msg) {
+                return new Promise((resolve) => {
+                    const overlay = document.getElementById("confirmOverlay");
+                    document.getElementById("confirmMsg").textContent = msg;
+                    overlay.classList.add("show");
+                    const ok = document.getElementById("confirmOk");
+                    const cancel = document.getElementById("confirmCancel");
+                    function cleanup(result) {
+                        overlay.classList.remove("show");
+                        ok.replaceWith(ok.cloneNode(true));
+                        cancel.replaceWith(cancel.cloneNode(true));
+                        resolve(result);
+                    }
+                    document
+                        .getElementById("confirmOk")
+                        .addEventListener("click", () => cleanup(true));
+                    document
+                        .getElementById("confirmCancel")
+                        .addEventListener("click", () => cleanup(false));
+                    overlay.addEventListener(
+                        "click",
+                        (e) => {
+                            if (e.target === overlay) cleanup(false);
+                        },
+                        { once: true },
+                    );
+                });
+            }
+
+            // =====================
+            // FAVICON
+            // =====================
+            function getFaviconUrl(url) {
+                try {
+                    const u = new URL(url);
+                    return `https://www.google.com/s2/favicons?domain=${u.hostname}&sz=32`;
+                } catch {
+                    return null;
+                }
+            }
+            function applyFavicon(imgEl, placeholderEl, url) {
+                const faviconUrl = getFaviconUrl(url);
+                if (!faviconUrl) {
+                    imgEl.classList.add("hidden");
+                    return;
+                }
+                imgEl.src = faviconUrl;
+                imgEl.onload = () => {
+                    if (imgEl.naturalWidth <= 1) {
+                        imgEl.classList.add("hidden");
+                    } else {
+                        imgEl.classList.remove("hidden");
+                        if (placeholderEl) placeholderEl.style.display = "none";
+                    }
+                };
+                imgEl.onerror = () => imgEl.classList.add("hidden");
+            }
+
+            // =====================
+            // SEARCH
+            // =====================
+            function highlightText(text, query) {
+                if (!query) return escHtml(text);
+                const escaped = escHtml(text);
+                const escapedQ = escHtml(query).replace(
+                    /[.*+?^${}()|[\]\\]/g,
+                    "\\$&",
+                );
+                return escaped.replace(
+                    new RegExp(`(${escapedQ})`, "gi"),
+                    "<mark>$1</mark>",
+                );
+            }
+
+            // =====================
+            // QUICK LAUNCH — ENHANCED
+            // =====================
+            function openQL() {
+                const overlay = document.getElementById("qlOverlay");
+                overlay.classList.add("show");
+                const input = document.getElementById("qlInput");
+                input.value = "";
+                qlActiveIdx = -1;
+                renderQLResults("");
+                setTimeout(() => input.focus(), 50);
+            }
+
+            function closeQL() {
+                document.getElementById("qlOverlay").classList.remove("show");
+                qlActiveIdx = -1;
+                qlResults = [];
+            }
+
+            function highlightText(text, query) {
+                if (!query) return escHtml(text);
+                const escaped = escHtml(text);
+                const escapedQ = escHtml(query).replace(
+                    /[.*+?^${}()|[\]\\]/g,
+                    "\\$&",
+                );
+                return escaped.replace(
+                    new RegExp(`(${escapedQ})`, "gi"),
+                    "<mark>$1</mark>",
+                );
+            }
+
+            function renderQLResults(query) {
+                const container = document.getElementById("qlResults");
+                const q = query.toLowerCase().trim();
+
+                if (!q) {
+                    container.innerHTML = "";
+                    let totalShown = 0;
+                    const maxTotal = 20;
+
+                    data.categories.forEach((cat) => {
+                        const bms = getBookmarksForCat(cat.id);
+                        if (bms.length === 0 || totalShown >= maxTotal) return;
+
+                        const group = document.createElement("div");
+                        group.className = "ql-group-header";
+                        const palette = COLOR_PALETTE.find(
+                            (c) => c.id === (cat.color || "none"),
+                        );
+                        const dot =
+                            palette && palette.hex
+                                ? `<span style="display:inline-block;width:7px;height:7px;border-radius:50%;background:${palette.hex};margin-right:5px;vertical-align:middle;"></span>`
+                                : "";
+                        group.innerHTML = `${dot}${escHtml(
+                            cat.name,
+                        )} <span style="color:#30363d">(${bms.length})</span>`;
+                        container.appendChild(group);
+
+                        bms.forEach((bm) => {
+                            if (totalShown >= maxTotal) return;
+                            container.appendChild(buildQLItem(bm, cat, ""));
+                            totalShown++;
+                        });
+                    });
+
+                    qlResults = data.bookmarks.slice(0, maxTotal);
+
+                    if (totalShown === 0) {
+                        container.innerHTML = `<div id="qlEmpty">No bookmarks yet.</div>`;
+                    }
+                    return;
+                }
+
+                qlResults = data.bookmarks
+                    .filter(
+                        (b) =>
+                            b.name.toLowerCase().includes(q) ||
+                            b.url.toLowerCase().includes(q),
+                    )
+                    .sort((a, b) => {
+                        const aName = a.name.toLowerCase().includes(q) ? 0 : 1;
+                        const bName = b.name.toLowerCase().includes(q) ? 0 : 1;
+                        return aName - bName;
+                    })
+                    .slice(0, 20);
+
+                if (qlResults.length === 0) {
+                    container.innerHTML = `<div id="qlEmpty">No bookmarks found for "${escHtml(
+                        query,
+                    )}"</div>`;
+                    return;
+                }
+
+                container.innerHTML = "";
+                qlResults.forEach((bm, idx) => {
+                    const cat = data.categories.find((c) => c.id === bm.catId);
+                    container.appendChild(buildQLItem(bm, cat, q, idx));
+                });
+            }
+
+            function buildQLItem(bm, cat, query, idx = -1) {
+                const item = document.createElement("div");
+                item.className =
+                    "ql-item" + (idx === qlActiveIdx ? " active" : "");
+                item.dataset.bmId = bm.id;
+
+                item.innerHTML = `
+        <img class="ql-favicon hidden" alt="" />
+        <div class="ql-favicon-placeholder">🔗</div>
+        <div class="ql-info">
+            <div class="ql-name">${highlightText(bm.name, query)}</div>
+            <div class="ql-meta">
+                ${cat ? `<span class="ql-cat">${escHtml(cat.name)}</span>` : ""}
+                <span class="ql-url">${escHtml(bm.url)}</span>
+            </div>
+        </div>
+        <div class="ql-actions">
+            <button class="ql-edit-btn" title="Edit">✎</button>
+            <button class="ql-del-btn"  title="Delete">✕</button>
+        </div>
+        <div class="ql-edit-form">
+            <input class="ql-edit-name" type="text" value="${escHtml(
+                bm.name,
+            )}" placeholder="Name" />
+            <input class="ql-edit-url"  type="text" value="${escHtml(
+                bm.url,
+            )}"  placeholder="URL" />
+            <div class="ql-edit-btns">
+                <button class="ql-save-btn">Save</button>
+                <button class="ql-cancel-btn">Cancel</button>
+            </div>
+        </div>
+    `;
+
+                const imgEl = item.querySelector(".ql-favicon");
+                const placeholderEl = item.querySelector(
+                    ".ql-favicon-placeholder",
+                );
+                applyFavicon(imgEl, placeholderEl, bm.url);
+
+                item.addEventListener("click", (e) => {
+                    if (
+                        e.target.closest(".ql-actions") ||
+                        e.target.closest(".ql-edit-form")
+                    )
+                        return;
+                    if (item.classList.contains("editing")) return;
+                    window.open(bm.url, "_blank");
+                    closeQL();
+                });
+
+                item.addEventListener("mouseenter", () => {
+                    if (query) {
+                        qlActiveIdx = idx;
+                        updateQLActive();
+                    }
+                });
+
+                item.querySelector(".ql-edit-btn").addEventListener(
+                    "click",
+                    (e) => {
+                        e.stopPropagation();
+                        document
+                            .querySelectorAll(".ql-item.editing")
+                            .forEach((el) => {
+                                el.classList.remove("editing");
+                            });
+                        item.classList.add("editing");
+                        item.querySelector(".ql-edit-name").focus();
+                        item.querySelector(".ql-edit-name").select();
+                    },
+                );
+
+                item.querySelector(".ql-del-btn").addEventListener(
+                    "click",
+                    async (e) => {
+                        e.stopPropagation();
+                        await deleteBookmark(bm.id, bm.catId);
+                        renderQLResults(
+                            document.getElementById("qlInput").value,
+                        );
+                    },
+                );
+
+                async function saveQLEdit() {
+                    const newName = item
+                        .querySelector(".ql-edit-name")
+                        .value.trim();
+                    const newUrl = item
+                        .querySelector(".ql-edit-url")
+                        .value.trim();
+                    if (!newName || !newUrl) return;
+                    const updated = await apiFetch(
+                        `/api/bookmark/${bm.id}`,
+                        "PUT",
+                        {
+                            name: newName,
+                            url: newUrl,
+                        },
+                    );
+                    const bmObj = data.bookmarks.find((b) => b.id === bm.id);
+                    if (bmObj) {
+                        bmObj.name = updated.name;
+                        bmObj.url = updated.url;
+                    }
+                    setStatus("✅ Saved", "saved");
+                    showToast("Bookmark updated");
+                    renderBookmarkList(bm.catId);
+                    renderQLResults(document.getElementById("qlInput").value);
+                }
+
+                item.querySelector(".ql-save-btn").addEventListener(
+                    "click",
+                    (e) => {
+                        e.stopPropagation();
+                        saveQLEdit();
+                    },
+                );
+
+                item.querySelector(".ql-cancel-btn").addEventListener(
+                    "click",
+                    (e) => {
+                        e.stopPropagation();
+                        item.classList.remove("editing");
+                    },
+                );
+
+                item.querySelector(".ql-edit-name").addEventListener(
+                    "keydown",
+                    (e) => {
+                        if (e.key === "Enter")
+                            item.querySelector(".ql-edit-url").focus();
+                        if (e.key === "Escape")
+                            item.classList.remove("editing");
+                        e.stopPropagation();
+                    },
+                );
+
+                item.querySelector(".ql-edit-url").addEventListener(
+                    "keydown",
+                    (e) => {
+                        if (e.key === "Enter") saveQLEdit();
+                        if (e.key === "Escape")
+                            item.classList.remove("editing");
+                        e.stopPropagation();
+                    },
+                );
+
+                return item;
+            }
+
+            function updateQLActive() {
+                document.querySelectorAll(".ql-item").forEach((el, i) => {
+                    el.classList.toggle("active", i === qlActiveIdx);
+                });
+                const active = document.querySelector(".ql-item.active");
+                if (active) active.scrollIntoView({ block: "nearest" });
+            }
+
+            document
+                .getElementById("qlInput")
+                .addEventListener("input", (e) => {
+                    qlActiveIdx = -1;
+                    renderQLResults(e.target.value);
+                });
+
+            document
+                .getElementById("qlInput")
+                .addEventListener("keydown", (e) => {
+                    if (document.querySelector(".ql-item.editing")) return;
+                    if (e.key === "ArrowDown") {
+                        e.preventDefault();
+                        qlActiveIdx = Math.min(
+                            qlActiveIdx + 1,
+                            qlResults.length - 1,
+                        );
+                        updateQLActive();
+                    } else if (e.key === "ArrowUp") {
+                        e.preventDefault();
+                        qlActiveIdx = Math.max(qlActiveIdx - 1, 0);
+                        updateQLActive();
+                    } else if (e.key === "Enter") {
+                        const bm =
+                            qlResults[qlActiveIdx >= 0 ? qlActiveIdx : 0];
+                        if (bm) {
+                            window.open(bm.url, "_blank");
+                            closeQL();
+                        }
+                    } else if (e.key === "Escape") {
+                        closeQL();
+                    }
+                });
+
+            document
+                .getElementById("qlOverlay")
+                .addEventListener("click", (e) => {
+                    if (e.target === document.getElementById("qlOverlay"))
+                        closeQL();
+                });
+
+            // =====================
+            // API (FIRESTORE ADAPTER)
+            // =====================
+            async function apiFetch(url, method = "GET", body = null) {
+                if (!currentUser) throw new Error("Not authenticated");
+
+                // GET /api/data
+                if (url === "/api/data" && method === "GET") {
+                    const snap = await getUserDocRef().get();
+                    if (!snap.exists) {
+                        const def = { categories: [], bookmarks: [] };
+                        await saveToFirestore(def);
+                        return def;
+                    }
+                    const d = snap.data() || {};
+                    return {
+                        categories: Array.isArray(d.categories)
+                            ? d.categories
+                            : [],
+                        bookmarks: Array.isArray(d.bookmarks)
+                            ? d.bookmarks
+                            : [],
+                    };
+                }
+
+                // POST /api/category
+                if (url === "/api/category" && method === "POST") {
+                    const name = (body?.name || "").trim();
+                    const color = (body?.color || "").trim();
+                    if (!name) throw new Error("Name required");
+
+                    const colCounts = [0, 0, 0, 0, 0];
+                    data.categories.forEach((c) => {
+                        const col = c.column ?? 0;
+                        if (col >= 0 && col < 5) colCounts[col]++;
+                    });
+                    const minCount = Math.min(...colCounts);
+                    const targetCol = colCounts.indexOf(minCount);
+                    const colOrder = colCounts[targetCol];
+
+                    const cat = {
+                        id: genId(),
+                        name,
+                        color,
+                        collapsed: false,
+                        column: targetCol,
+                        order: colOrder,
+                    };
+                    await saveToFirestore({
+                        categories: [...data.categories, cat],
+                        bookmarks: data.bookmarks,
+                    });
+                    return cat;
+                }
+
+                // PUT /api/category/:id
+                if (url.startsWith("/api/category/") && method === "PUT") {
+                    const catId = url.slice("/api/category/".length);
+                    const cat = data.categories.find((c) => c.id === catId);
+                    if (!cat) throw new Error("Not found");
+                    const updatedCat = { ...cat };
+                    if (body?.name !== undefined)
+                        updatedCat.name = body.name.trim();
+                    if (body?.color !== undefined)
+                        updatedCat.color = body.color;
+                    if (body?.collapsed !== undefined)
+                        updatedCat.collapsed = body.collapsed;
+                    if (body?.column !== undefined)
+                        updatedCat.column = body.column;
+                    if (body?.order !== undefined)
+                        updatedCat.order = body.order;
+
+                    const nextCats = data.categories.map((c) =>
+                        c.id === catId ? updatedCat : c,
+                    );
+                    await saveToFirestore({
+                        categories: nextCats,
+                        bookmarks: data.bookmarks,
+                    });
+                    return updatedCat;
+                }
+
+                // DELETE /api/category/:id
+                if (url.startsWith("/api/category/") && method === "DELETE") {
+                    const catId = url.slice("/api/category/".length);
+                    const nextCats = data.categories.filter(
+                        (c) => c.id !== catId,
+                    );
+                    const nextBms = data.bookmarks.filter(
+                        (b) => b.catId !== catId,
+                    );
+                    await saveToFirestore({
+                        categories: nextCats,
+                        bookmarks: nextBms,
+                    });
+                    return { status: "ok" };
+                }
+
+                // POST /api/bookmark
+                if (url === "/api/bookmark" && method === "POST") {
+                    const name = (body?.name || "").trim();
+                    let bmUrl = (body?.url || "").trim();
+                    const catId = (body?.catId || "").trim();
+                    if (!name || !bmUrl || !catId) {
+                        throw new Error("name, url, catId required");
+                    }
+                    bmUrl = ensureProtocol(bmUrl);
+
+                    const bms = data.bookmarks.filter((b) => b.catId === catId);
+                    const maxOrder = bms.reduce(
+                        (m, b) => Math.max(m, b.order ?? 0),
+                        -1,
+                    );
+                    const bm = {
+                        id: genId(),
+                        catId,
+                        name,
+                        url: bmUrl,
+                        order: maxOrder + 1,
+                    };
+                    await saveToFirestore({
+                        categories: data.categories,
+                        bookmarks: [...data.bookmarks, bm],
+                    });
+                    return bm;
+                }
+
+                // PUT /api/bookmark/:id
+                if (url.startsWith("/api/bookmark/") && method === "PUT") {
+                    const bmId = url.slice("/api/bookmark/".length);
+                    const bm = data.bookmarks.find((b) => b.id === bmId);
+                    if (!bm) throw new Error("Not found");
+                    const updatedBm = { ...bm };
+                    if (body?.name !== undefined)
+                        updatedBm.name = body.name.trim();
+                    if (body?.url !== undefined) {
+                        updatedBm.url = ensureProtocol(body.url.trim());
+                    }
+                    if (body?.order !== undefined) updatedBm.order = body.order;
+                    if (body?.catId !== undefined) updatedBm.catId = body.catId;
+
+                    const nextBms = data.bookmarks.map((b) =>
+                        b.id === bmId ? updatedBm : b,
+                    );
+                    await saveToFirestore({
+                        categories: data.categories,
+                        bookmarks: nextBms,
+                    });
+                    return updatedBm;
+                }
+
+                // DELETE /api/bookmark/:id
+                if (url.startsWith("/api/bookmark/") && method === "DELETE") {
+                    const bmId = url.slice("/api/bookmark/".length);
+                    const nextBms = data.bookmarks.filter((b) => b.id !== bmId);
+                    await saveToFirestore({
+                        categories: data.categories,
+                        bookmarks: nextBms,
+                    });
+                    return { status: "ok" };
+                }
+
+                // POST /api/reorder
+                if (url === "/api/reorder" && method === "POST") {
+                    const posMap = new Map(body.map((item) => [item.id, item]));
+                    const nextBms = data.bookmarks.map((b) => {
+                        const p = posMap.get(b.id);
+                        return p ? { ...b, order: p.order, catId: p.catId } : b;
+                    });
+                    await saveToFirestore({
+                        categories: data.categories,
+                        bookmarks: nextBms,
+                    });
+                    return { status: "ok" };
+                }
+
+                // POST /api/reorder-categories
+                if (url === "/api/reorder-categories" && method === "POST") {
+                    const posMap = new Map(body.map((item) => [item.id, item]));
+                    const nextCats = data.categories.map((c) => {
+                        const p = posMap.get(c.id);
+                        return p
+                            ? { ...c, column: p.column, order: p.order }
+                            : c;
+                    });
+                    await saveToFirestore({
+                        categories: nextCats,
+                        bookmarks: data.bookmarks,
+                    });
+                    return { status: "ok" };
+                }
+
+                throw new Error(`Unsupported API: ${method} ${url}`);
+            }
+
+            async function loadData() {
+                setStatus("Loading...", "");
+                try {
+                    data = await apiFetch("/api/data");
+                    data.categories.forEach((c) => {
+                        if (!c.color) c.color = "none";
+                        if (c.collapsed === undefined) c.collapsed = false;
+                        if (c.column === undefined) c.column = 0;
+                        if (c.order === undefined) c.order = 0;
+                    });
+                    setStatus(
+                        `✅ Auto-save aktif — Firebase (${currentUser.email})`,
+                        "saved",
+                    );
+                    updateTitle();
+                    renderAll();
+                } catch (e) {
+                    setStatus("❌ Tidak bisa konek ke Firebase", "error");
+                }
+            }
+
+            // =====================
+            // UTILS
+            // =====================
+            function escHtml(str) {
+                return String(str)
+                    .replace(/&/g, "&amp;")
+                    .replace(/</g, "&lt;")
+                    .replace(/>/g, "&gt;")
+                    .replace(/"/g, "&quot;");
+            }
+            function getBookmarksForCat(catId) {
+                return data.bookmarks
+                    .filter((b) => b.catId === catId)
+                    .sort((a, b) => a.order - b.order);
+            }
+            function getCatsForCol(colIdx) {
+                return data.categories
+                    .filter((c) => c.column === colIdx)
+                    .sort((a, b) => a.order - b.order);
+            }
+
+            function clearBmDragStyles() {
+                document
+                    .querySelectorAll(".bm-item")
+                    .forEach((el) =>
+                        el.classList.remove(
+                            "bm-dragging",
+                            "bm-drag-above",
+                            "bm-drag-below",
+                        ),
+                    );
+                document
+                    .querySelectorAll(".bm-drop-end")
+                    .forEach((el) => el.classList.remove("active"));
+            }
+            function clearCatDragStyles() {
+                document
+                    .querySelectorAll(".cat-col")
+                    .forEach((el) => el.classList.remove("cat-dragging"));
+                document
+                    .querySelectorAll(".col-drop-zone, .col-empty-drop")
+                    .forEach((el) => el.classList.remove("active"));
+            }
+
+            // =====================
+            // CATEGORY CRUD
+            // =====================
+            async function addCategory() {
+                const input = document.getElementById("newCatName");
+                const name = input.value.trim();
+                if (!name) {
+                    input.focus();
+                    return;
+                }
+                setStatus("Saving...", "saving");
+                const cat = await apiFetch("/api/category", "POST", {
+                    name,
+                    color: selectedNewCatColor,
+                });
+                cat.color = cat.color || "none";
+                cat.collapsed = cat.collapsed || false;
+                cat.column = cat.column ?? 0;
+                cat.order = cat.order ?? 0;
+                data.categories.push(cat);
+                input.value = "";
+                selectedNewCatColor = "none";
+                buildColorPicker("newCatColorPicker", "none", (c) => {
+                    selectedNewCatColor = c;
+                });
+                setStatus("✅ Saved", "saved");
+                showToast("Category added");
+                renderAll();
+            }
+
+            async function deleteCategory(catId) {
+                const cat = data.categories.find((c) => c.id === catId);
+                const bms = data.bookmarks.filter((b) => b.catId === catId);
+                const catSnapshot = JSON.parse(JSON.stringify(cat));
+                const bmsSnapshot = JSON.parse(JSON.stringify(bms));
+
+                data.categories = data.categories.filter((c) => c.id !== catId);
+                data.bookmarks = data.bookmarks.filter(
+                    (b) => b.catId !== catId,
+                );
+                renderAll();
+                setStatus("✅ Saved", "saved");
+
+                let undone = false;
+                showToast(
+                    `Category "${cat.name}" deleted${
+                        bms.length > 0 ? ` (+${bms.length} bookmarks)` : ""
+                    }`,
+                    async () => {
+                        undone = true;
+                        data.categories.push(catSnapshot);
+                        bmsSnapshot.forEach((b) => data.bookmarks.push(b));
+                        renderAll();
+                        setStatus("✅ Undo berhasil", "saved");
+                        showToast("↩ Undo berhasil");
+                    },
+                    5000,
+                );
+                setTimeout(async () => {
+                    if (!undone)
+                        await apiFetch(`/api/category/${catId}`, "DELETE");
+                }, 5100);
+            }
+
+            function startEditCatName(catId) {
+                const col = document.querySelector(
+                    `.cat-col[data-cat-id="${catId}"]`,
+                );
+                col.querySelector(".cat-name").style.display = "none";
+                const inp = col.querySelector(".cat-name-input");
+                inp.style.display = "block";
+                inp.value = data.categories.find((c) => c.id === catId).name;
+                inp.focus();
+                inp.select();
+            }
+            async function saveEditCatName(catId) {
+                const col = document.querySelector(
+                    `.cat-col[data-cat-id="${catId}"]`,
+                );
+                if (!col) return;
+                const inp = col.querySelector(".cat-name-input");
+                const newName = inp.value.trim();
+                if (!newName) {
+                    cancelEditCatName(catId);
+                    return;
+                }
+                setStatus("Saving...", "saving");
+                await apiFetch(`/api/category/${catId}`, "PUT", {
+                    name: newName,
+                });
+                data.categories.find((c) => c.id === catId).name = newName;
+                col.querySelector(".cat-name").textContent = newName;
+                col.querySelector(".cat-name").style.display = "";
+                inp.style.display = "none";
+                setStatus("✅ Saved", "saved");
+            }
+            function cancelEditCatName(catId) {
+                const col = document.querySelector(
+                    `.cat-col[data-cat-id="${catId}"]`,
+                );
+                if (!col) return;
+                col.querySelector(".cat-name").style.display = "";
+                col.querySelector(".cat-name-input").style.display = "none";
+            }
+
+            async function toggleCollapse(catId) {
+                const cat = data.categories.find((c) => c.id === catId);
+                if (!cat) return;
+                cat.collapsed = !cat.collapsed;
+                const col = document.querySelector(
+                    `.cat-col[data-cat-id="${catId}"]`,
+                );
+                if (col) col.classList.toggle("collapsed", cat.collapsed);
+                await apiFetch(`/api/category/${catId}`, "PUT", {
+                    name: cat.name,
+                    collapsed: cat.collapsed,
+                });
+            }
+
+            // =====================
+            // BOOKMARK CRUD
+            // =====================
+            async function addBookmark(catId) {
+                const col = document.querySelector(
+                    `.cat-col[data-cat-id="${catId}"]`,
+                );
+                const nameInput = col.querySelector(".bm-name-input");
+                const urlInput = col.querySelector(".bm-url-input");
+                const name = nameInput.value.trim();
+                const url = urlInput.value.trim();
+                if (!name || !url) {
+                    if (!name) nameInput.focus();
+                    else urlInput.focus();
+                    return;
+                }
+                setStatus("Saving...", "saving");
+                const bm = await apiFetch("/api/bookmark", "POST", {
+                    name,
+                    url,
+                    catId,
+                });
+                data.bookmarks.push(bm);
+                col.querySelector(".add-bm-form").classList.remove("open");
+                col.querySelector(".add-bm-toggle").classList.remove("active");
+                nameInput.value = "";
+                urlInput.value = "";
+                setStatus("✅ Saved", "saved");
+                showToast("Bookmark added");
+                renderBookmarkList(catId);
+                updateBadge(catId);
+                updateTitle();
+            }
+
+            async function deleteBookmark(bmId, catId) {
+                const bm = data.bookmarks.find((b) => b.id === bmId);
+                const bmSnapshot = JSON.parse(JSON.stringify(bm));
+
+                // Hapus optimistic
+                data.bookmarks = data.bookmarks.filter((b) => b.id !== bmId);
+                renderBookmarkList(catId);
+                updateBadge(catId);
+                updateTitle();
+                setStatus("🗑 Deleted — undo available", "saving");
+
+                let undone = false;
+                showToast(
+                    `🗑 "${bm.name}" dihapus`,
+                    async () => {
+                        undone = true;
+                        data.bookmarks.push(bmSnapshot);
+                        // Sort ulang supaya posisi kembali benar
+                        data.bookmarks.sort((a, b) => a.order - b.order);
+                        renderBookmarkList(catId);
+                        updateBadge(catId);
+                        updateTitle();
+                        setStatus("✅ Undo berhasil", "saved");
+                        showToast("↩ Undo berhasil");
+                    },
+                    5000,
+                );
+
+                setTimeout(async () => {
+                    if (!undone) {
+                        await apiFetch(`/api/bookmark/${bmId}`, "DELETE");
+                        setStatus("✅ Saved", "saved");
+                    }
+                }, 5100);
+            }
+
+            function startEditBm(bmId) {
+                document
+                    .querySelector(`.bm-item[data-bm-id="${bmId}"]`)
+                    .classList.add("editing");
+            }
+            async function saveEditBm(bmId) {
+                const li = document.querySelector(
+                    `.bm-item[data-bm-id="${bmId}"]`,
+                );
+                const newName = li.querySelector(".edit-bm-name").value.trim();
+                const newUrl = li.querySelector(".edit-bm-url").value.trim();
+                if (!newName || !newUrl) return;
+                setStatus("Saving...", "saving");
+                const updated = await apiFetch(`/api/bookmark/${bmId}`, "PUT", {
+                    name: newName,
+                    url: newUrl,
+                });
+                const bm = data.bookmarks.find((b) => b.id === bmId);
+                bm.name = updated.name;
+                bm.url = updated.url;
+                li.classList.remove("editing");
+                setStatus("✅ Saved", "saved");
+                renderBookmarkList(bm.catId);
+            }
+            function cancelEditBm(bmId) {
+                document
+                    .querySelector(`.bm-item[data-bm-id="${bmId}"]`)
+                    .classList.remove("editing");
+            }
+
+            // =====================
+            // BADGE
+            // =====================
+            function updateBadge(catId) {
+                const col = document.querySelector(
+                    `.cat-col[data-cat-id="${catId}"]`,
+                );
+                if (!col) return;
+                const badge = col.querySelector(".cat-badge");
+                if (!badge) return;
+                const count = data.bookmarks.filter(
+                    (b) => b.catId === catId,
+                ).length;
+                badge.textContent = count;
+                badge.className = "cat-badge" + (count > 0 ? " has-items" : "");
+            }
+
+            function updateTitle() {
+                const total = data.bookmarks.length;
+                document.title =
+                    total > 0 ? `📌 Bookmark+ (${total})` : `📌 Bookmark+`;
+            }
+
+            // =====================
+            // RENDER — MASONRY
+            // =====================
+            function renderAll() {
+                const wrapper = document.getElementById("masonryWrapper");
+                const noCatMsg = document.getElementById("noCatMsg");
+
+                // Hapus semua kolom lama
+                Array.from(wrapper.children).forEach((child) => {
+                    if (!child.id) wrapper.removeChild(child);
+                });
+
+                if (data.categories.length === 0) {
+                    wrapper.appendChild(noCatMsg);
+                    noCatMsg.style.display = "block";
+                    return;
+                }
+                noCatMsg.style.display = "none";
+
+                // Buat 5 kolom masonry
+                for (let colIdx = 0; colIdx < 5; colIdx++) {
+                    const colEl = document.createElement("div");
+                    colEl.className = "masonry-col";
+                    colEl.dataset.colIdx = colIdx;
+
+                    // Drop zone di atas (sebelum item pertama)
+                    colEl.appendChild(buildColDropZone(colIdx, 0));
+
+                    const cats = getCatsForCol(colIdx);
+                    cats.forEach((cat, i) => {
+                        colEl.appendChild(buildCategoryColumn(cat));
+                        // Drop zone setelah setiap kategori
+                        colEl.appendChild(buildColDropZone(colIdx, i + 1));
+                    });
+
+                    // Empty drop zone di bawah kalau kolom kosong / untuk drop ke akhir
+                    const emptyDrop = document.createElement("div");
+                    emptyDrop.className = "col-empty-drop";
+                    emptyDrop.dataset.colIdx = colIdx;
+
+                    emptyDrop.addEventListener("dragover", (e) => {
+                        e.preventDefault();
+                        if (dragCatId) emptyDrop.classList.add("active");
+                        else if (dragBmId) emptyDrop.classList.add("active");
+                    });
+                    emptyDrop.addEventListener("dragleave", () =>
+                        emptyDrop.classList.remove("active"),
+                    );
+                    emptyDrop.addEventListener("drop", async (e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        emptyDrop.classList.remove("active");
+                        if (dragCatId) {
+                            const cats = getCatsForCol(colIdx);
+                            await moveCatToPosition(
+                                dragCatId,
+                                colIdx,
+                                cats.length,
+                            );
+                            clearCatDragStyles();
+                        } else if (dragBmId) {
+                            await moveBmToEnd(dragBmId, colIdx);
+                            clearBmDragStyles();
+                        }
+                    });
+
+                    colEl.appendChild(emptyDrop);
+                    wrapper.appendChild(colEl);
+                }
+            }
+
+            function buildColDropZone(colIdx, position) {
+                const dz = document.createElement("div");
+                dz.className = "col-drop-zone";
+                dz.dataset.colIdx = colIdx;
+                dz.dataset.position = position;
+
+                dz.addEventListener("dragover", (e) => {
+                    e.preventDefault();
+                    if (dragCatId) dz.classList.add("active");
+                });
+                dz.addEventListener("dragleave", () =>
+                    dz.classList.remove("active"),
+                );
+                dz.addEventListener("drop", async (e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    dz.classList.remove("active");
+                    if (dragCatId) {
+                        await moveCatToPosition(dragCatId, colIdx, position);
+                        clearCatDragStyles();
+                    }
+                });
+                return dz;
+            }
+
+            function buildCategoryColumn(cat) {
+                const col = document.createElement("div");
+                col.className = "cat-col" + (cat.collapsed ? " collapsed" : "");
+                col.dataset.catId = cat.id;
+
+                const bmCount = data.bookmarks.filter(
+                    (b) => b.catId === cat.id,
+                ).length;
+                const colorId = cat.color || "none";
+
+                col.innerHTML = `
+            <div class="cat-header" title="Click to collapse · Drag to reorder">
+                <span class="collapse-indicator">▾</span>
+                <span class="cat-name">${escHtml(cat.name)}</span>
+                <input class="cat-name-input" type="text" />
+                <span class="cat-badge ${
+                    bmCount > 0 ? "has-items" : ""
+                }">${bmCount}</span>
+                <div class="cat-actions">
+                    <button class="add-bm-toggle" title="Add bookmark">+</button>
+                    <button class="ren-btn"   title="Rename">✎</button>
+                    <button class="color-btn" title="Color label">🎨</button>
+                    <button class="del-btn"   title="Delete">✕</button>
+                </div>
+                <div class="color-popup"></div>
+            </div>
+            <div class="cat-body">
+                <div class="add-bm-form">
+                    <input class="bm-url-input"  type="text" placeholder="https://..." />
+                    <input class="bm-name-input" type="text" placeholder="Name" />
+                    <button class="add-bm-btn">+ Add</button>
+                </div>
+                <ul class="bm-list" data-cat-id="${cat.id}"></ul>
+                <div class="bm-drop-end" data-cat-id="${cat.id}"></div>
+            </div>
+        `;
+
+                applyColorToCol(col, colorId);
+
+                // ---- Color popup ----
+                const colorPopup = col.querySelector(".color-popup");
+                const colorBtn = col.querySelector(".color-btn");
+                let currentColor = colorId;
+
+                function onColorChange(newColorId) {
+                    currentColor = newColorId;
+                    applyColorToCol(col, newColorId);
+                    const catObj = data.categories.find((c) => c.id === cat.id);
+                    if (catObj) catObj.color = newColorId;
+                    apiFetch(`/api/category/${cat.id}`, "PUT", {
+                        name: catObj.name,
+                        color: newColorId,
+                    }).then(() => setStatus("✅ Saved", "saved"));
+                    buildColorPopup(colorPopup, newColorId, onColorChange);
+                }
+                buildColorPopup(colorPopup, currentColor, onColorChange);
+
+                colorBtn.addEventListener("click", (e) => {
+                    e.stopPropagation();
+                    const isOpen = colorPopup.classList.contains("open");
+                    document
+                        .querySelectorAll(".color-popup.open")
+                        .forEach((p) => p.classList.remove("open"));
+                    document
+                        .querySelectorAll(".color-btn.active")
+                        .forEach((b) => b.classList.remove("active"));
+                    if (!isOpen) {
+                        colorPopup.classList.add("open");
+                        colorBtn.classList.add("active");
+                    }
+                });
+
+                // ---- Collapse ----
+                const header = col.querySelector(".cat-header");
+                header.addEventListener("click", (e) => {
+                    if (e.target.closest("button") || e.target.closest("input"))
+                        return;
+                    toggleCollapse(cat.id);
+                });
+
+                // ---- Add form ----
+                const addForm = col.querySelector(".add-bm-form");
+                const toggleBtn = col.querySelector(".add-bm-toggle");
+
+                function openAddForm() {
+                    if (col.classList.contains("collapsed"))
+                        toggleCollapse(cat.id);
+                    addForm.classList.add("open");
+                    toggleBtn.classList.add("active");
+                    col.querySelector(".bm-url-input").focus();
+                }
+                function closeAddForm() {
+                    addForm.classList.remove("open");
+                    toggleBtn.classList.remove("active");
+                    col.querySelector(".bm-name-input").value = "";
+                    col.querySelector(".bm-url-input").value = "";
+                }
+                toggleBtn.addEventListener("click", (e) => {
+                    e.stopPropagation();
+                    addForm.classList.contains("open")
+                        ? closeAddForm()
+                        : openAddForm();
+                });
+
+                // ---- Category drag ----
+                header.draggable = true;
+                header.addEventListener("dragstart", (e) => {
+                    if (
+                        col.querySelector(".cat-name-input").style.display ===
+                        "block"
+                    ) {
+                        e.preventDefault();
+                        return;
+                    }
+                    dragCatId = cat.id;
+                    dragCatCol = cat.column;
+                    col.classList.add("cat-dragging");
+                    e.dataTransfer.effectAllowed = "move";
+                    e.dataTransfer.setData("catId", cat.id);
+                    e.stopPropagation();
+                });
+                header.addEventListener("dragend", () => {
+                    dragCatId = null;
+                    dragCatCol = null;
+                    clearCatDragStyles();
+                });
+
+                // Bookmark drop onto category (pindah ke akhir list)
+                col.addEventListener("dragover", (e) => {
+                    if (dragBmId) {
+                        e.preventDefault();
+                    }
+                });
+                col.addEventListener("drop", async (e) => {
+                    if (dragBmId) {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        await moveBmToEnd(dragBmId, null, cat.id);
+                        clearBmDragStyles();
+                    }
+                });
+
+                // ---- Category name edit ----
+                col.querySelector(".cat-name").addEventListener(
+                    "dblclick",
+                    (e) => {
+                        e.stopPropagation();
+                        startEditCatName(cat.id);
+                    },
+                );
+                col.querySelector(".ren-btn").addEventListener("click", (e) => {
+                    e.stopPropagation();
+                    startEditCatName(cat.id);
+                });
+                col.querySelector(".del-btn").addEventListener("click", (e) => {
+                    e.stopPropagation();
+                    deleteCategory(cat.id);
+                });
+
+                const catInp = col.querySelector(".cat-name-input");
+                catInp.addEventListener("keydown", (e) => {
+                    if (e.key === "Enter") saveEditCatName(cat.id);
+                    if (e.key === "Escape") cancelEditCatName(cat.id);
+                });
+                catInp.addEventListener("blur", () => saveEditCatName(cat.id));
+
+                // ---- Add bookmark form ----
+                col.querySelector(".add-bm-btn").addEventListener("click", () =>
+                    addBookmark(cat.id),
+                );
+                col.querySelector(".bm-url-input").addEventListener(
+                    "keydown",
+                    (e) => {
+                        if (e.key === "Enter")
+                            col.querySelector(".bm-name-input").focus();
+                        if (e.key === "Escape") closeAddForm();
+                    },
+                );
+                col.querySelector(".bm-name-input").addEventListener(
+                    "keydown",
+                    (e) => {
+                        if (e.key === "Enter") addBookmark(cat.id);
+                        if (e.key === "Escape") closeAddForm();
+                    },
+                );
+
+                // ---- Bookmark drop end ----
+                const dropEnd = col.querySelector(".bm-drop-end");
+                dropEnd.addEventListener("dragover", (e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    if (dragBmId) dropEnd.classList.add("active");
+                });
+                dropEnd.addEventListener("dragleave", () =>
+                    dropEnd.classList.remove("active"),
+                );
+                dropEnd.addEventListener("drop", async (e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    dropEnd.classList.remove("active");
+                    if (dragBmId) {
+                        await moveBmToEnd(dragBmId, null, cat.id);
+                        clearBmDragStyles();
+                    }
+                });
+
+                renderBookmarkListInto(cat.id, col.querySelector(".bm-list"));
+                return col;
+            }
+
+            function renderBookmarkList(catId) {
+                const list = document.querySelector(
+                    `.bm-list[data-cat-id="${catId}"]`,
+                );
+                if (list) renderBookmarkListInto(catId, list);
+            }
+
+            function renderBookmarkListInto(catId, listEl) {
+                listEl.innerHTML = "";
+                const bms = getBookmarksForCat(catId);
+                if (bms.length === 0) {
+                    listEl.innerHTML =
+                        '<div class="bm-empty">No bookmarks yet.</div>';
+                    return;
+                }
+                bms.forEach((bm) => {
+                    const li = document.createElement("li");
+                    li.className = "bm-item";
+                    li.draggable = true;
+                    li.dataset.bmId = bm.id;
+                    li.dataset.catId = catId;
+
+                    li.innerHTML = `
+                    <span class="handle" title="Drag to move">⠿</span>
+                    <img class="bm-favicon hidden" alt="" />
+                    <div class="bm-favicon-placeholder">🔗</div>
+                    <div class="bm-info">
+                        <a class="bm-name" href="${escHtml(
+                            bm.url,
+                        )}" target="_blank" title="${escHtml(
+                            bm.url,
+                        )}">${escHtml(bm.name)}</a>
+                        <a class="bm-url" href="${escHtml(
+                            bm.url,
+                        )}" target="_blank" title="${escHtml(
+                            bm.url,
+                        )}">${escHtml(bm.url)}</a>
+                    </div>
+                    <div class="bm-actions">
+                        <button class="bm-copy-btn" title="Copy URL">
+                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
+                            </svg>
+                        </button>
+                        <button class="edit-bm-btn" title="Edit">✎</button>
+                    </div>
+                <div class="edit-mode">
+                    <input class="edit-bm-name" type="text" value="${escHtml(
+                        bm.name,
+                    )}" placeholder="Name" />
+                    <input class="edit-bm-url"  type="text" value="${escHtml(
+                        bm.url,
+                    )}"  placeholder="URL" />
+                    <div class="edit-btns">
+                        <button class="save-edit-btn">Save</button>
+                        <button class="cancel-edit-btn">Cancel</button>
+                        <button class="delete-edit-btn">Delete</button>
+                    </div>
+                </div>
+            `;
+
+                    applyFavicon(
+                        li.querySelector(".bm-favicon"),
+                        li.querySelector(".bm-favicon-placeholder"),
+                        bm.url,
+                    );
+                    li.querySelector(".bm-copy-btn").addEventListener(
+                        "click",
+                        () => {
+                            navigator.clipboard
+                                .writeText(bm.url)
+                                .then(() => {
+                                    showToast("📋 URL copied!");
+                                })
+                                .catch(() => {
+                                    showToast("❌ Gagal copy URL");
+                                });
+                        },
+                    );
+                    li.querySelector(".edit-bm-btn").addEventListener(
+                        "click",
+                        () => startEditBm(bm.id),
+                    );
+                    li.querySelector(".save-edit-btn").addEventListener(
+                        "click",
+                        () => saveEditBm(bm.id),
+                    );
+                    li.querySelector(".cancel-edit-btn").addEventListener(
+                        "click",
+                        () => cancelEditBm(bm.id),
+                    );
+                    li.querySelector(".delete-edit-btn").addEventListener(
+                        "click",
+                        () => deleteBookmark(bm.id, catId),
+                    );
+                    li.querySelector(".edit-bm-name").addEventListener(
+                        "keydown",
+                        (e) => {
+                            if (e.key === "Enter")
+                                li.querySelector(".edit-bm-url").focus();
+                            if (e.key === "Escape") cancelEditBm(bm.id);
+                        },
+                    );
+                    li.querySelector(".edit-bm-url").addEventListener(
+                        "keydown",
+                        (e) => {
+                            if (e.key === "Enter") saveEditBm(bm.id);
+                            if (e.key === "Escape") cancelEditBm(bm.id);
+                        },
+                    );
+
+                    // Bookmark drag
+                    li.addEventListener("dragstart", (e) => {
+                        dragBmId = bm.id;
+                        dragBmCatId = catId;
+                        li.classList.add("bm-dragging");
+                        e.dataTransfer.effectAllowed = "move";
+                        e.dataTransfer.setData("bmId", bm.id);
+                        e.stopPropagation();
+                    });
+                    li.addEventListener("dragend", () => {
+                        dragBmId = null;
+                        dragBmCatId = null;
+                        clearBmDragStyles();
+                    });
+                    li.addEventListener("dragover", (e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        if (!dragBmId || dragBmId === bm.id) return;
+                        clearBmDragStyles();
+                        const rect = li.getBoundingClientRect();
+                        document
+                            .querySelector(`.bm-item[data-bm-id="${dragBmId}"]`)
+                            ?.classList.add("bm-dragging");
+                        li.classList.add(
+                            e.clientY < rect.top + rect.height / 2
+                                ? "bm-drag-above"
+                                : "bm-drag-below",
+                        );
+                    });
+                    li.addEventListener("dragleave", () =>
+                        li.classList.remove("bm-drag-above", "bm-drag-below"),
+                    );
+                    li.addEventListener("drop", async (e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        if (!dragBmId || dragBmId === bm.id) return;
+                        const rect = li.getBoundingClientRect();
+                        const before = e.clientY < rect.top + rect.height / 2;
+                        await moveBmBefore(dragBmId, bm.id, catId, before);
+                        clearBmDragStyles();
+                    });
+
+                    listEl.appendChild(li);
+                });
+            }
+
+            // =====================
+            // MOVE CATEGORY (Masonry)
+            // =====================
+            async function moveCatToPosition(catId, targetCol, targetPos) {
+                const cat = data.categories.find((c) => c.id === catId);
+                if (!cat) return;
+
+                const oldCol = cat.column;
+
+                // Hapus dari kolom lama
+                let oldColCats = getCatsForCol(oldCol).filter(
+                    (c) => c.id !== catId,
+                );
+                oldColCats.forEach((c, i) => {
+                    c.order = i;
+                });
+
+                // Masukkan ke kolom baru
+                cat.column = targetCol;
+                let newColCats = getCatsForCol(targetCol).filter(
+                    (c) => c.id !== catId,
+                );
+
+                // Hitung posisi yang benar
+                let insertPos = targetPos;
+                if (oldCol === targetCol && targetPos > cat.order) insertPos--;
+                insertPos = Math.max(0, Math.min(insertPos, newColCats.length));
+
+                newColCats.splice(insertPos, 0, cat);
+                newColCats.forEach((c, i) => {
+                    c.order = i;
+                });
+
+                // Kalau beda kolom, update oldCol juga
+                if (oldCol !== targetCol) {
+                    oldColCats.forEach((c, i) => {
+                        c.order = i;
+                    });
+                }
+
+                setStatus("Saving...", "saving");
+                const payload = data.categories.map((c) => ({
+                    id: c.id,
+                    column: c.column,
+                    order: c.order,
+                }));
+                await apiFetch("/api/reorder-categories", "POST", payload);
+                setStatus("✅ Saved", "saved");
+                renderAll();
+            }
+
+            // =====================
+            // MOVE BOOKMARK
+            // =====================
+            async function moveBmBefore(
+                srcBmId,
+                targetBmId,
+                targetCatId,
+                before,
+            ) {
+                const srcBm = data.bookmarks.find((b) => b.id === srcBmId);
+                if (!srcBm) return;
+                const oldCatId = srcBm.catId;
+                srcBm.catId = targetCatId;
+
+                let targetBms = getBookmarksForCat(targetCatId).filter(
+                    (b) => b.id !== srcBmId,
+                );
+                let tgtIdx = targetBms.findIndex((b) => b.id === targetBmId);
+                if (tgtIdx === -1) tgtIdx = targetBms.length;
+                if (!before) tgtIdx++;
+                targetBms.splice(tgtIdx, 0, srcBm);
+                targetBms.forEach((b, i) => {
+                    const bm = data.bookmarks.find((x) => x.id === b.id);
+                    if (bm) bm.order = i;
+                });
+
+                if (oldCatId !== targetCatId) {
+                    getBookmarksForCat(oldCatId).forEach((b, i) => {
+                        const bm = data.bookmarks.find((x) => x.id === b.id);
+                        if (bm) bm.order = i;
+                    });
+                }
+                await saveReorder();
+                renderAll();
+            }
+
+            async function moveBmToEnd(bmId, targetColIdx, targetCatId = null) {
+                const srcBm = data.bookmarks.find((b) => b.id === bmId);
+                if (!srcBm) return;
+
+                // Kalau drop ke empty col zone, cari kategori terakhir di kolom itu
+                if (targetCatId === null && targetColIdx !== null) {
+                    const colCats = getCatsForCol(targetColIdx);
+                    if (colCats.length === 0) return;
+                    targetCatId = colCats[colCats.length - 1].id;
+                }
+
+                const oldCatId = srcBm.catId;
+                if (oldCatId === targetCatId) {
+                    const bms = getBookmarksForCat(targetCatId);
+                    if (bms[bms.length - 1]?.id === bmId) return;
+                }
+
+                srcBm.catId = targetCatId;
+                const targetBms = getBookmarksForCat(targetCatId).filter(
+                    (b) => b.id !== bmId,
+                );
+                srcBm.order =
+                    targetBms.length > 0
+                        ? Math.max(...targetBms.map((b) => b.order)) + 1
+                        : 0;
+
+                if (oldCatId !== targetCatId) {
+                    getBookmarksForCat(oldCatId).forEach((b, i) => {
+                        const bm = data.bookmarks.find((x) => x.id === b.id);
+                        if (bm) bm.order = i;
+                    });
+                }
+                await saveReorder();
+                renderAll();
+            }
+
+            async function saveReorder() {
+                setStatus("Saving...", "saving");
+                await apiFetch(
+                    "/api/reorder",
+                    "POST",
+                    data.bookmarks.map((b) => ({
+                        id: b.id,
+                        order: b.order,
+                        catId: b.catId,
+                    })),
+                );
+                setStatus("✅ Saved", "saved");
+            }
+
+            // =====================
+            // KEYBOARD & SEARCH
+            // =====================
+            document
+                .getElementById("newCatName")
+                .addEventListener("keydown", (e) => {
+                    if (e.key === "Enter") addCategory();
+                });
+
+            document.addEventListener("keydown", (e) => {
+                if (
+                    (e.ctrlKey || e.metaKey) &&
+                    (e.key === "k" || e.key === " ")
+                ) {
+                    e.preventDefault();
+                    const qlOpen = document
+                        .getElementById("qlOverlay")
+                        .classList.contains("show");
+                    qlOpen ? closeQL() : openQL();
+                    return;
+                }
+                if (e.key === "Escape") {
+                    if (
+                        document
+                            .getElementById("qlOverlay")
+                            .classList.contains("show")
+                    ) {
+                        closeQL();
+                    }
+                }
+            });
+
+            // Tutup color popup kalau klik di luar
+            document.addEventListener("click", () => {
+                document
+                    .querySelectorAll(".color-popup.open")
+                    .forEach((p) => p.classList.remove("open"));
+                document
+                    .querySelectorAll(".color-btn.active")
+                    .forEach((b) => b.classList.remove("active"));
+            });
+
+            // =====================
+            // INIT
+            // =====================
+            buildColorPicker("newCatColorPicker", "none", (c) => {
+                selectedNewCatColor = c;
+            });
+            applyCompactMode();
+
+            auth.onAuthStateChanged((user) => {
+                const authOverlay = document.getElementById("authOverlay");
+                const logoutBtn = document.getElementById("logoutBtn");
+                if (user) {
+                    currentUser = user;
+                    authOverlay.classList.remove("show");
+                    logoutBtn.style.display = "";
+                    loadData();
+                } else {
+                    currentUser = null;
+                    data = { categories: [], bookmarks: [] };
+                    renderAll();
+                    updateTitle();
+                    logoutBtn.style.display = "none";
+                    authOverlay.classList.add("show");
+                    setStatus("Silakan login dengan Google", "");
+                }
+            });
+        </script>
+    </body>
+</html>
