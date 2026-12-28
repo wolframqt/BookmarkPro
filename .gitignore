@@ -2,3 +2,4 @@
 app.py
 bookmarks.json
 templates
+.DS_Store
